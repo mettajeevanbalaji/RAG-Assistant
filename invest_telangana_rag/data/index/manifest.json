@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "pdf_name": "Invest Telangana Global Summit 2026 Report.pdf",
+  "pdf_sha256": "5b0eb21c993206d26a78e860f93984d6cbeef5a7c8aef223dd7bcd1462aa05a0",
+  "chunk_size": 800,
+  "chunk_overlap": 100,
+  "embed_model": "gemini-embedding-001",
+  "n_chunks": 12
+}
