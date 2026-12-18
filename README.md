@@ -9,7 +9,7 @@ Ask questions about the summit report and get answers grounded in the PDF, with 
 
 ## Setup (Windows PowerShell, Python 3.10 or newer)
 ```
-python -m venv .venv
+py -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 copy .env.example .env        # then put your GOOGLE_API_KEY in .env
