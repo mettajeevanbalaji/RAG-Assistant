@@ -1,41 +1,182 @@
-Hybrid RAG Assistant: Invest Telangana Global Summit 2026
-Ask questions about the summit report and get answers grounded in the PDF, with the source chunks shown.
+# Invest Telangana RAG Assistant
 
-Ingestion: PDF -> pages -> fixed-size chunks (800 chars, 100 overlap) -> Gemini embeddings -> JSON index on disk
-Retrieval: BM25 keyword search + vector search, merged with weighted Reciprocal Rank Fusion (RRF)
-Generation: LangChain LCEL chain with Gemini, answering only from the retrieved text
-App: Streamlit chat UI (plus ingest.py and query.py command-line tools)
-Setup (Windows PowerShell, Python 3.10 or newer)
+A hybrid Retrieval-Augmented Generation (RAG) assistant for the **Invest Telangana Global Summit 2026 report**. Ask a question in natural language and receive an answer grounded in the PDF, with the source chunks shown for verification.
+
+> Live Gemini access is not verified in this repository's build environment. Offline tests use stand-in models and do not require an API key.
+
+## Features
+
+- **Grounded answers:** The response is generated from retrieved report text only.
+- **Hybrid retrieval:** Combines BM25 keyword search with Gemini vector search using weighted Reciprocal Rank Fusion (RRF).
+- **Source visibility:** Relevant document chunks are displayed alongside answers.
+- **Streamlit interface:** Adjust chunk count and dense-retrieval weight in the sidebar.
+- **Command-line tools:** Ingest the PDF or retrieve answers without opening the UI.
+- **Resilient retrieval:** Falls back to keyword search if vector retrieval fails.
+- **Safe JSON index:** The index is stored on disk as JSON; it is never serialized with `pickle`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    PDF[PDF report] --> Load[Validate and load pages]
+    Load --> Chunk[Fixed-size chunks]
+    Chunk --> Embed[Gemini embeddings]
+    Embed --> Index[JSON disk index]
+
+    Question[User question] --> Hybrid[BM25 + vector retrieval]
+    Index --> Hybrid
+    Hybrid --> Context[Top-k source chunks]
+    Context --> Prompt[Grounded LCEL prompt]
+    Prompt --> Gemini[Gemini response]
+    Gemini --> UI[Streamlit or CLI]
+```
+
+The ingestion pipeline splits the PDF into 800-character chunks with 100-character overlap. Retrieval merges keyword and vector rankings, then sends the selected context to Gemini with a prompt that treats the retrieved text as untrusted data.
+
+## Quick Start
+
+### Prerequisites
+
+- Python 3.10 or newer
+- A Google AI API key for live Gemini ingestion and generation
+- A PDF report at `invest_telangana_rag/data/Invest Telangana Global Summit 2026 Report.pdf`
+
+Gemini API calls require network access and may incur usage costs according to your Google AI plan.
+
+### Windows PowerShell
+
+```powershell
+cd invest_telangana_rag
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-copy .env.example .env        # then put your GOOGLE_API_KEY in .env
-python ingest.py              # builds data/index (needs the key, about 12 chunks)
+Copy-Item .env.example .env
+```
+
+Open `.env` and set:
+
+```dotenv
+GOOGLE_API_KEY=your_api_key_here
+```
+
+Build the index and start the app:
+
+```powershell
+python ingest.py
 streamlit run app.py
-Get a key at https://aistudio.google.com/apikey. The app also builds the index by itself on first run, and you may paste the key in the sidebar instead of using .env.
+```
 
-Command line: python query.py "What are CURE, PURE and RARE?" (add --retrieve-only to skip the Gemini answer, --dense-weight 0 for keyword-only). Tests (offline, no key needed): python -m pytest
+### macOS and Linux
 
-Layout
-File	Job
-rag/config.py	settings from environment, key kept as SecretStr
-rag/errors.py	safe error types, key redaction, friendly messages
-rag/loaders.py	validate and read the PDF into LangChain Documents
-rag/chunking.py	fixed-size chunking (CharacterTextSplitter)
-rag/models.py	ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings + retry wrapper
-rag/ingestion.py	build / save / load the index (atomic JSON writes)
-rag/retrievers.py	BM25Retriever and HybridRetriever (both LangChain BaseRetriever)
-rag/generation.py	prompt and LCEL chain
-rag/service.py	one entry point used by the app and the CLI
-app.py, ingest.py, query.py	Streamlit UI and CLI tools
-How the five criteria are covered
-Task completeness: ingestion with fixed chunking, hybrid retrieval, Streamlit app, source display, controls for chunk count and vector/keyword weight.
-Secure coding: key only from environment or sidebar (never logged, redacted from errors, not written to disk); PDF size, extension and header checks; question length and control-character limits; the index is plain JSON (no pickle); the prompt treats retrieved text as untrusted data; Streamlit telemetry off.
-Modularity: one job per module, one RagService shared by every front end.
-Error handling: missing key, bad PDF, damaged or stale index (auto-rebuild), rate limits and timeouts (retries), vector search down (falls back to keyword search and says so), and one clear message instead of a stack trace.
-LangChain API: Document, CharacterTextSplitter, Embeddings, InMemoryVectorStore, BaseRetriever, ChatPromptTemplate, LCEL (|, RunnablePassthrough.assign), StrOutputParser, ChatGoogleGenerativeAI.
-Notes and limits
-Not yet run against live Gemini by the author (no key or network access in the build environment). Offline tests use stand-in models and cover everything except the real Gemini calls.
-Default models: gemini-3.5-flash-lite for answers, gemini-embedding-001 for vectors. If you see "model not found", set GEMINI_GEN_MODEL / GEMINI_EMBED_MODEL in .env.
-"Fixed chunking" splits at a fixed size but on word boundaries, so words are never cut. Changing CHUNK_SIZE or CHUNK_OVERLAP makes the index stale; it rebuilds automatically.
-The report is only 3 pages, so the index is tiny. The in-memory vector store is fine here; use a real vector database for large corpora.
+```bash
+cd invest_telangana_rag
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+Open `.env` and set:
+
+```dotenv
+GOOGLE_API_KEY=your_api_key_here
+```
+
+Build the index and start the app:
+
+```bash
+python ingest.py
+streamlit run app.py
+```
+
+You can also paste the API key into the Streamlit sidebar instead of creating `.env`.
+
+Get an API key from <https://aistudio.google.com/apikey>.
+
+## Example Questions
+
+```text
+What are CURE, PURE and RARE?
+What investment incentives does the report describe?
+Which sectors are highlighted in the report?
+How does the Telangana policy ecosystem support investment?
+```
+
+## Command Line
+
+Generate an answer:
+
+```bash
+python query.py "What are CURE, PURE and RARE?"
+```
+
+Retrieve source chunks without calling Gemini:
+
+```bash
+python query.py "What is CURE?" --retrieve-only
+```
+
+Use keyword-only retrieval:
+
+```bash
+python query.py "What is CURE?" --dense-weight 0
+```
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `GOOGLE_API_KEY` | unset | Google AI API key |
+| `GEMINI_API_KEY` | unset | Alternative API-key variable |
+| `GEMINI_GEN_MODEL` | `gemini-3.5-flash-lite` | Gemini model used for answers |
+| `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Gemini model used for embeddings |
+| `CHUNK_SIZE` | `800` | Chunk size in characters |
+| `CHUNK_OVERLAP` | `100` | Overlap between chunks |
+| `TOP_K` | `4` | Number of chunks retrieved |
+
+If you receive a model-not-found error, set `GEMINI_GEN_MODEL` or `GEMINI_EMBED_MODEL` to models available in your Google AI project.
+
+## Project Structure
+
+| Path | Purpose |
+| --- | --- |
+| `invest_telangana_rag/app.py` | Streamlit chat interface |
+| `invest_telangana_rag/ingest.py` | Index-building command-line entry point |
+| `invest_telangana_rag/query.py` | Question-answering command-line entry point |
+| `invest_telangana_rag/rag/config.py` | Environment settings and validation |
+| `invest_telangana_rag/rag/loaders.py` | PDF validation and document loading |
+| `invest_telangana_rag/rag/chunking.py` | Fixed-size text chunking |
+| `invest_telangana_rag/rag/models.py` | Gemini chat and embedding models |
+| `invest_telangana_rag/rag/ingestion.py` | Index creation, loading, saving, and invalidation |
+| `invest_telangana_rag/rag/retrievers.py` | BM25 and hybrid retrievers |
+| `invest_telangana_rag/rag/generation.py` | Grounded LCEL generation chain |
+| `invest_telangana_rag/rag/service.py` | Shared application service |
+
+## Testing
+
+Run the offline test suite:
+
+```bash
+cd invest_telangana_rag
+python -m pytest
+```
+
+Tests use stand-in embeddings and chat models, so they do not require a key or network access. Live Gemini calls, PDF ingestion, and the Streamlit UI have not been validated end-to-end in the build environment.
+
+## Implementation Highlights
+
+- **Modularity:** One `RagService` entry point is shared by the Streamlit app and CLI tools.
+- **Security:** API keys are held in `SecretStr`, excluded from logs and error output, and never written to the index.
+- **Input validation:** PDFs are checked by size, extension, and header; questions are bounded and checked for control characters.
+- **Error handling:** Missing keys, damaged or stale indexes, rate limits, timeouts, and retriever failures produce clear user-facing messages.
+- **LangChain APIs:** Uses `Document`, `CharacterTextSplitter`, `Embeddings`, `InMemoryVectorStore`, `BaseRetriever`, `ChatPromptTemplate`, LCEL, and `StrOutputParser`.
+
+## Notes and Limitations
+
+- The report is three pages, so its index is small and an in-memory vector store is sufficient.
+- Fixed chunking uses word boundaries despite the fixed character target, so words are not cut.
+- Changing `CHUNK_SIZE` or `CHUNK_OVERLAP` changes the index configuration and automatically triggers a rebuild.
+- Dense retrieval falls back to keyword search if vector search is unavailable.
+- Use a persistent vector database for larger document collections.
